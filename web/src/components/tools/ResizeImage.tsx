@@ -1,30 +1,40 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import FileDropzone from "@/components/FileDropzone";
-import Spinner, { ProcessingOverlay } from "@/components/Spinner";
+import { ProcessingOverlay } from "@/components/Spinner";
 import { imageDimensions, processImage, type ImageFormat } from "@/lib/wasm";
 import { downloadBlob, EXT, formatBytes, MIME, withExtension } from "@/lib/file";
 
 const PRESETS: { label: string; w: number; h: number }[] = [
-  { label: "Instagram square (1080)", w: 1080, h: 1080 },
+  { label: "Instagram square (1080×1080)", w: 1080, h: 1080 },
   { label: "Instagram portrait (1080×1350)", w: 1080, h: 1350 },
   { label: "Story / Reel (1080×1920)", w: 1080, h: 1920 },
-  { label: "Thumbnail (640)", w: 640, h: 640 },
-  { label: "HD (1920)", w: 1920, h: 1920 },
+  { label: "Thumbnail (640×640)", w: 640, h: 640 },
+  { label: "HD (1920×1920)", w: 1920, h: 1920 },
 ];
+
+/** Predict output size the same way the Rust resize does: fit within bounds, never upscale. */
+function fitDims(iw: number, ih: number, maxW: number, maxH: number): [number, number] {
+  const s = Math.min(maxW / iw, maxH / ih, 1);
+  return [Math.max(1, Math.round(iw * s)), Math.max(1, Math.round(ih * s))];
+}
 
 export default function ResizeImage() {
   const [file, setFile] = useState<File | null>(null);
   const orig = useRef<Uint8Array | null>(null);
   const [dims, setDims] = useState<[number, number] | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
   const [w, setW] = useState(1080);
   const [h, setH] = useState(1080);
   const [format, setFormat] = useState<ImageFormat>("png");
   const [quality, setQuality] = useState(85);
+  const [preset, setPreset] = useState("");
 
   const [outUrl, setOutUrl] = useState<string | null>(null);
   const [outSize, setOutSize] = useState(0);
+  const [ready, setReady] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +43,12 @@ export default function ResizeImage() {
     if (!f) return;
     setError(null);
     setOutUrl(null);
+    setOutSize(0);
     setFile(f);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(f);
+    });
     f.arrayBuffer().then(async (buf) => {
       orig.current = new Uint8Array(buf);
       try {
@@ -44,10 +59,11 @@ export default function ResizeImage() {
       } catch {
         /* ignore */
       }
+      setReady((n) => n + 1);
     });
   }, []);
 
-  async function apply() {
+  const run = useCallback(async () => {
     if (!orig.current) return;
     setBusy(true);
     setError(null);
@@ -68,7 +84,14 @@ export default function ResizeImage() {
     } finally {
       setBusy(false);
     }
-  }
+  }, [format, w, h, quality]);
+
+  // Live preview: re-render whenever the image or any setting changes (debounced).
+  useEffect(() => {
+    if (!orig.current) return;
+    const t = setTimeout(() => void run(), 250);
+    return () => clearTimeout(t);
+  }, [run, ready]);
 
   function doDownload() {
     if (!outUrl || !file) return;
@@ -90,6 +113,8 @@ export default function ResizeImage() {
     );
   }
 
+  const outDims = dims ? fitDims(dims[0], dims[1], w, h) : null;
+
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div className="card space-y-4 p-5">
@@ -105,7 +130,10 @@ export default function ResizeImage() {
               type="number"
               value={w}
               min={1}
-              onChange={(e) => setW(Math.max(1, Number(e.target.value)))}
+              onChange={(e) => {
+                setW(Math.max(1, Number(e.target.value)));
+                setPreset("");
+              }}
               className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2"
             />
           </label>
@@ -115,7 +143,10 @@ export default function ResizeImage() {
               type="number"
               value={h}
               min={1}
-              onChange={(e) => setH(Math.max(1, Number(e.target.value)))}
+              onChange={(e) => {
+                setH(Math.max(1, Number(e.target.value)));
+                setPreset("");
+              }}
               className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2"
             />
           </label>
@@ -127,7 +158,9 @@ export default function ResizeImage() {
         <label className="block text-sm">
           Preset
           <select
+            value={preset}
             onChange={(e) => {
+              setPreset(e.target.value);
               const p = PRESETS[Number(e.target.value)];
               if (p) {
                 setW(p.w);
@@ -135,11 +168,8 @@ export default function ResizeImage() {
               }
             }}
             className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2"
-            defaultValue=""
           >
-            <option value="" disabled>
-              Choose a preset…
-            </option>
+            <option value="">Choose a preset…</option>
             {PRESETS.map((p, i) => (
               <option key={p.label} value={i}>
                 {p.label}
@@ -178,25 +208,18 @@ export default function ResizeImage() {
 
         <div className="flex gap-3 pt-1">
           <button
-            onClick={apply}
-            disabled={busy}
-            className="inline-flex items-center gap-2 rounded-lg brand-gradient px-4 py-2 font-medium text-white disabled:opacity-50"
-          >
-            {busy && <Spinner />}
-            {busy ? "Resizing…" : "Resize"}
-          </button>
-          <button
             onClick={doDownload}
-            disabled={!outUrl}
-            className="rounded-lg border border-[var(--border)] px-4 py-2 disabled:opacity-50"
+            disabled={!outUrl || busy}
+            className="rounded-lg brand-gradient px-4 py-2 font-medium text-white disabled:opacity-50"
           >
-            Download {outSize > 0 && `(${formatBytes(outSize)})`}
+            Download {outSize > 0 && !busy && `(${formatBytes(outSize)})`}
           </button>
           <button
             onClick={() => {
               setFile(null);
               orig.current = null;
               setOutUrl(null);
+              setPreset("");
             }}
             className="rounded-lg border border-[var(--border)] px-4 py-2"
           >
@@ -206,14 +229,23 @@ export default function ResizeImage() {
         {error && <p className="text-sm text-red-500">{error}</p>}
       </div>
 
-      <div className="card relative grid place-items-center overflow-hidden p-2">
-        {busy && <ProcessingOverlay label="Resizing…" />}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={outUrl ?? (file ? URL.createObjectURL(file) : "")}
-          alt="preview"
-          className="max-h-[360px] w-auto rounded-lg object-contain"
-        />
+      <div className="space-y-2">
+        <div className="card relative grid min-h-[280px] place-items-center overflow-hidden p-2">
+          {busy && <ProcessingOverlay label="Resizing…" />}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={outUrl ?? previewUrl ?? ""}
+            alt="preview"
+            className="max-h-[360px] w-auto rounded-lg object-contain"
+          />
+        </div>
+        <p className="text-center text-sm text-[var(--muted)]">
+          Preview output:{" "}
+          <span className="font-medium text-[var(--fg)]">
+            {outDims ? `${outDims[0]} × ${outDims[1]} px` : "…"}
+          </span>
+          {outSize > 0 && !busy && ` · ${formatBytes(outSize)}`}
+        </p>
       </div>
     </div>
   );

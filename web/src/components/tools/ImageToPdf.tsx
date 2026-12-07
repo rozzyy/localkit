@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import FileDropzone from "@/components/FileDropzone";
 import Spinner from "@/components/Spinner";
 import { imagesToPdf, type PageSize } from "@/lib/wasm";
@@ -19,6 +19,17 @@ export default function ImageToPdf() {
   const [page, setPage] = useState<PageSize>("fit");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Stable object-URL per file for thumbnails (File refs survive reorder).
+  const urls = useRef(new WeakMap<File, string>());
+  const thumb = (f: File) => {
+    let u = urls.current.get(f);
+    if (!u) {
+      u = URL.createObjectURL(f);
+      urls.current.set(f, u);
+    }
+    return u;
+  };
 
   const onFiles = useCallback((picked: File[]) => {
     setError(null);
@@ -99,6 +110,12 @@ export default function ImageToPdf() {
             {files.map((f, i) => (
               <li key={i} className="flex items-center gap-3 px-4 py-3 text-sm">
                 <span className="w-6 text-[var(--muted)]">{i + 1}</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={thumb(f)}
+                  alt={f.name}
+                  className="h-12 w-12 shrink-0 rounded-md border border-[var(--border)] object-cover"
+                />
                 <span className="flex-1 truncate">{f.name}</span>
                 <span className="shrink-0 text-[var(--muted)]">{formatBytes(f.size)}</span>
                 <div className="flex shrink-0 gap-1">

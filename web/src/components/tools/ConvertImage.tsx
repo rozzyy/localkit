@@ -7,7 +7,7 @@ import Spinner from "@/components/Spinner";
 import { processImage, type ImageFormat } from "@/lib/wasm";
 import { downloadBlob, EXT, formatBytes, MIME, withExtension } from "@/lib/file";
 
-type Item = { file: File; outSize?: number; out?: Uint8Array };
+type Item = { file: File; url: string; outSize?: number; out?: Uint8Array };
 
 export default function ConvertImage() {
   const [items, setItems] = useState<Item[]>([]);
@@ -20,8 +20,19 @@ export default function ConvertImage() {
   const onFiles = useCallback((files: File[]) => {
     setError(null);
     setDone(false);
-    setItems((prev) => [...prev, ...files.map((file) => ({ file }))]);
+    setItems((prev) => [
+      ...prev,
+      ...files.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    ]);
   }, []);
+
+  function clearAll() {
+    setItems((prev) => {
+      prev.forEach((it) => URL.revokeObjectURL(it.url));
+      return [];
+    });
+    setDone(false);
+  }
 
   async function convertAll() {
     setBusy(true);
@@ -127,9 +138,15 @@ export default function ConvertImage() {
 
       <ul className="card divide-y divide-[var(--border)]">
         {items.map((it, i) => (
-          <li key={i} className="flex items-center justify-between px-4 py-3 text-sm">
-            <span className="truncate">{it.file.name}</span>
-            <span className="ml-3 shrink-0 text-[var(--muted)]">
+          <li key={i} className="flex items-center gap-3 px-4 py-3 text-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={it.url}
+              alt={it.file.name}
+              className="h-12 w-12 shrink-0 rounded-md border border-[var(--border)] object-cover"
+            />
+            <span className="flex-1 truncate">{it.file.name}</span>
+            <span className="shrink-0 text-right text-[var(--muted)]">
               {formatBytes(it.file.size)}
               {it.outSize != null && ` → ${formatBytes(it.outSize)} (.${EXT[format]})`}
             </span>
@@ -138,10 +155,7 @@ export default function ConvertImage() {
       </ul>
 
       <button
-        onClick={() => {
-          setItems([]);
-          setDone(false);
-        }}
+        onClick={clearAll}
         className="text-sm text-[var(--muted)] hover:text-[var(--fg)]"
       >
         Clear all
