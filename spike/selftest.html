@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>selftest</title></head>
+<body><pre id="o">running…</pre>
+<script type="module">
+const log = (m)=>{document.getElementById('o').textContent += '\n'+m;};
+const r = {};
+function worker(){ return new Worker('/wasm-worker.js',{type:'module'}); }
+function call(w, op, payload, transfer=[]){
+  return new Promise((res,rej)=>{
+    const id=Math.random();
+    const h=(e)=>{ if(e.data.id!==id)return; w.removeEventListener('message',h); e.data.ok?res(e.data.result):rej(new Error(e.data.error)); };
+    w.addEventListener('message',h); w.postMessage({id,op,payload},transfer);
+  });
+}
+async function main(){
+  try{
+    const w = worker();
+    // image
+    const c=document.createElement('canvas'); c.width=1200;c.height=900;
+    const g=c.getContext('2d'); const grad=g.createLinearGradient(0,0,1200,900);
+    grad.addColorStop(0,'#6366f1');grad.addColorStop(1,'#0ea5e9'); g.fillStyle=grad; g.fillRect(0,0,1200,900);
+    const png=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer());
+    const jpeg=await call(w,'process_image',{bytes:png.buffer,format:'jpeg',maxW:0,maxH:0,quality:70},[png.buffer]);
+    r.compress={in:png.byteLength,out:jpeg.byteLength,validJpeg:jpeg[0]===0xff&&jpeg[1]===0xd8};
+    log('compress '+JSON.stringify(r.compress));
+    // target
+    const png2=new Uint8Array(1); // reuse: regenerate
+    const c2=document.createElement('canvas'); c2.width=1200;c2.height=900; const g2=c2.getContext('2d'); g2.fillStyle=grad; g2.fillRect(0,0,1200,900);
+    const pbuf=new Uint8Array(await (await new Promise(r=>c2.toBlob(r,'image/png'))).arrayBuffer());
+    const tgt=await call(w,'compress_to_target',{bytes:pbuf.buffer,targetBytes:100*1024,maxW:0,maxH:0},[pbuf.buffer]);
+    r.target={out:tgt.byteLength,underTarget:tgt.byteLength<=100*1024};
+    log('target '+JSON.stringify(r.target));
+    // dims
+    const c3=document.createElement('canvas'); c3.width=640;c3.height=480; const g3=c3.getContext('2d'); g3.fillStyle='#000'; g3.fillRect(0,0,640,480);
+    const dbuf=new Uint8Array(await (await new Promise(r=>c3.toBlob(r,'image/png'))).arrayBuffer());
+    const dims=await call(w,'image_dimensions',{bytes:dbuf.buffer},[dbuf.buffer]);
+    r.dims=[dims[0],dims[1]];
+    log('dims '+JSON.stringify(r.dims));
+    // pdf merge
+    const enc=new TextEncoder();
+    function pdf(){ const objs=['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>','<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>']; let b='%PDF-1.4\n'; const off=[]; objs.forEach((o,i)=>{off.push(b.length); b+=`${i+1} 0 obj\n${o}\nendobj\n`;}); const xs=b.length; let x=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`; off.forEach(o=>x+=String(o).padStart(10,'0')+' 00000 n \n'); const t=`trailer\n<</Size ${objs.length+1}/Root 1 0 R>>\nstartxref\n${xs}\n%%EOF`; return enc.encode(b+x+t).buffer; }
+    const merged=await call(w,'merge_pdfs',{files:[pdf(),pdf(),pdf()]});
+    const text=new TextDecoder('latin1').decode(merged); const cm=text.match(/\/Count\s+(\d+)/);
+    r.merge={out:merged.byteLength,pages:cm?+cm[1]:-1};
+    log('merge '+JSON.stringify(r.merge));
+    r.allOk = r.compress.validJpeg && r.target.underTarget && r.dims[0]===640 && r.dims[1]===480 && r.merge.pages===3;
+    log('\nALL OK: '+r.allOk);
+    document.title='selftest '+(r.allOk?'PASS':'FAIL');
+  }catch(e){ r.error=String(e); log('ERROR '+e); document.title='selftest FAIL'; }
+  window.__r=r;
+}
+main();
+</script></body></html>

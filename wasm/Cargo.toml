@@ -1,0 +1,21 @@
+[package]
+name = "localkit-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "LocalKit — in-browser image & PDF tools (Rust -> WASM)"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+lopdf = { version = "0.34", default-features = false, features = ["nom_parser"] }
+console_error_panic_hook = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
