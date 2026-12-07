@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { zipSync } from "fflate";
 import FileDropzone from "@/components/FileDropzone";
+import Spinner from "@/components/Spinner";
 import { processImage, type ImageFormat } from "@/lib/wasm";
 import { downloadBlob, EXT, formatBytes, MIME, withExtension } from "@/lib/file";
 
@@ -109,8 +110,9 @@ export default function ConvertImage() {
           <button
             onClick={convertAll}
             disabled={busy}
-            className="rounded-lg brand-gradient px-4 py-2 font-medium text-white disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg brand-gradient px-4 py-2 font-medium text-white disabled:opacity-50"
           >
+            {busy && <Spinner />}
             {busy ? "Converting…" : `Convert ${items.length}`}
           </button>
           <button

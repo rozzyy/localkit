@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import FileDropzone from "@/components/FileDropzone";
+import Spinner from "@/components/Spinner";
 import { mergePdfs } from "@/lib/wasm";
 import { downloadBlob, formatBytes, MIME } from "@/lib/file";
 
@@ -77,8 +78,9 @@ export default function MergePdf() {
             <button
               onClick={merge}
               disabled={busy || files.length < 2}
-              className="rounded-lg brand-gradient px-5 py-2.5 font-medium text-white disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg brand-gradient px-5 py-2.5 font-medium text-white disabled:opacity-50"
             >
+              {busy && <Spinner />}
               {busy ? "Merging…" : `Merge ${files.length} PDFs & download`}
             </button>
             <button onClick={() => setFiles([])} className="rounded-lg border border-[var(--border)] px-4 py-2">

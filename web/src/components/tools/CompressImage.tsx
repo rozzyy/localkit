@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import FileDropzone from "@/components/FileDropzone";
+import Spinner, { ProcessingOverlay } from "@/components/Spinner";
 import { compressToTarget, processImage } from "@/lib/wasm";
 import { downloadBlob, formatBytes, MIME, withExtension } from "@/lib/file";
 
@@ -134,8 +135,9 @@ export default function CompressImage() {
 
         <div className="mt-5 space-y-1 text-sm text-[var(--muted)]">
           <div>Original: {formatBytes(origSize)}</div>
-          <div>
-            Output: {busy ? "…" : formatBytes(outSize)}{" "}
+          <div className="flex items-center gap-2">
+            <span>Output: {busy ? "processing…" : formatBytes(outSize)}</span>
+            {busy && <Spinner className="text-[var(--brand)]" />}
             {saved > 0 && !busy && (
               <span className="font-medium text-[var(--ok)]">−{saved}%</span>
             )}
@@ -164,7 +166,8 @@ export default function CompressImage() {
       </div>
 
       {/* Preview */}
-      <div className="card grid place-items-center overflow-hidden p-2">
+      <div className="card relative grid place-items-center overflow-hidden p-2">
+        {busy && <ProcessingOverlay />}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={outUrl ?? previewUrl ?? ""}

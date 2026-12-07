@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import FileDropzone from "@/components/FileDropzone";
+import Spinner, { ProcessingOverlay } from "@/components/Spinner";
 import { imageDimensions, processImage, type ImageFormat } from "@/lib/wasm";
 import { downloadBlob, EXT, formatBytes, MIME, withExtension } from "@/lib/file";
 
@@ -179,8 +180,9 @@ export default function ResizeImage() {
           <button
             onClick={apply}
             disabled={busy}
-            className="rounded-lg brand-gradient px-4 py-2 font-medium text-white disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg brand-gradient px-4 py-2 font-medium text-white disabled:opacity-50"
           >
+            {busy && <Spinner />}
             {busy ? "Resizing…" : "Resize"}
           </button>
           <button
@@ -204,7 +206,8 @@ export default function ResizeImage() {
         {error && <p className="text-sm text-red-500">{error}</p>}
       </div>
 
-      <div className="card grid place-items-center overflow-hidden p-2">
+      <div className="card relative grid place-items-center overflow-hidden p-2">
+        {busy && <ProcessingOverlay label="Resizing…" />}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={outUrl ?? (file ? URL.createObjectURL(file) : "")}
