@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-label="LocalKit">
+  <!-- Single-colour mark: shield with the document carved out (evenodd),
+       plus a fold crease. Set `color` / fill to any ink. -->
+  <path fill="currentColor" fill-rule="evenodd" d="
+    M32 5 L54 13 V29 C54 42 44 53 32 59 C20 53 10 42 10 29 V13 Z
+    M26 20 A2 2 0 0 0 24 22 V41 A2 2 0 0 0 26 43 H38 A2 2 0 0 0 40 41 V25 L35 20 Z"/>
+  <path fill="currentColor" d="M35 20 V25 H40 Z"/>
+</svg>
